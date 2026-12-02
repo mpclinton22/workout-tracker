@@ -18,7 +18,7 @@ A personal workout log you install on your phone's home screen (a PWA). It works
 
 ## Install on your phone
 
-1. Open the hosted URL in Safari (iPhone) or Chrome (Android).
+1. Open https://workout-tracker.always-growing.workers.dev in Safari (iPhone) or Chrome (Android). Sign in with your email and the one-time code it sends.
 2. iPhone: tap Share, then *Add to Home Screen*. Android: tap ⋮, then *Install app*.
 3. Launch it from the home screen icon. It runs full-screen and works offline.
 
@@ -34,7 +34,13 @@ One-time setup:
 2. `npx wrangler d1 create workout-tracker`. Copy the `database_id` it prints into `wrangler.jsonc`.
 3. `npm run db:migrate`.
 4. `npm run deploy`. Note the `*.workers.dev` URL.
-5. In the Cloudflare dashboard, open **Workers & Pages → workout-tracker → Settings → Domains & Routes**. Turn on **Cloudflare Access** for the workers.dev URL. Open the Access application it creates. Under its policy, allow the email addresses that may use the app. Copy the **Application Audience (AUD) tag** and your team domain (`<team>.cloudflareaccess.com`) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`.
+5. Set up sign-in with Cloudflare Access:
+   - In the dashboard, set up Zero Trust (Free plan) and pick a team name.
+   - Under **Zero Trust → Settings → Authentication**, add the **One-time PIN** login method.
+   - Under **Access → Policies**, create an Allow policy with an **Emails** rule listing each user's address.
+   - On the Worker's **Access** tab, protect **All traffic** with that policy.
+   - In the Access application, enable **One-time PIN** as its login method and turn off **Cloudflare**.
+   - Copy the **Application Audience (AUD) tag** and the team domain (`<team>.cloudflareaccess.com`) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`.
 6. `npx wrangler secret put ALLOWED_EMAILS` and enter the same emails, comma-separated. The Worker checks this list too, so a loosened Access policy still can't let anyone else in. Then `npx wrangler secret put ANTHROPIC_API_KEY` and paste a key from a Claude Console workspace that has a spending limit.
 7. `npm run deploy` again.
 
