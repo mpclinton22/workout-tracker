@@ -1,9 +1,9 @@
 // Settings, backup / restore.
 import { state, save, exportData, importData } from '../store.js';
-import { toast } from '../ui.js';
+import { toast, sheet } from '../ui.js';
 import { fmtSec, esc, plural } from '../util.js';
 import { rerender } from '../app.js';
-import { sync, syncNow } from '../sync.js';
+import { sync, syncNow, flushPending, signOutAndClear } from '../sync.js';
 
 function ago(t) {
   const m = Math.round((Date.now() - t) / 60000);
@@ -27,7 +27,7 @@ function accountHtml() {
           : s.lastSync ? `Synced ${ago(s.lastSync)}` : 'Not synced yet';
     body = `<div class="sync-line"><div><div><b>${esc(s.email || '')}</b></div><div class="small muted">${line}</div></div>
         <button class="btn sm" data-act="sync" ${s.status === 'syncing' ? 'disabled' : ''}>Sync now</button></div>
-      <a class="link" href="/cdn-cgi/access/logout">Sign out</a>`;
+      <button class="link" data-act="signout">Sign out</button>`;
   }
   return `<h2 class="section-title">Account</h2><div class="card">${body}</div>`;
 }
@@ -86,23 +86,55 @@ export function render(root) {
   };
   root.onclick = async (e) => {
     const t = e.target.closest('[data-act]');
-    if (t?.dataset.act === 'sync') { syncNow(); return; }
-    if (t?.dataset.act !== 'export') return;
-    const blob = new Blob([exportData()], { type: 'application/json' });
-    const name = `workout-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const file = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: name }); return; } catch (err) { if (err.name === 'AbortError') return; }
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    if (t?.dataset.act === 'sync') syncNow();
+    if (t?.dataset.act === 'signout') confirmSignOut();
+    if (t?.dataset.act === 'export') exportBackup();
   };
   root.oninput = null;
 
   const onStatus = () => rerender();
   window.addEventListener('syncstatus', onStatus);
   return () => window.removeEventListener('syncstatus', onStatus);
+}
+
+async function confirmSignOut() {
+  const pending = await flushPending();
+  const warnings = [
+    pending ? `<b>${plural(pending, 'change')} haven't synced yet</b>, probably because you're offline. Signing out now loses them unless you back up first.` : '',
+    state.active ? '<b>Your workout in progress will be discarded.</b> Finish it first if you want to keep it.' : '',
+  ].filter(Boolean);
+  const s = sheet(`
+    <div class="sheet-head"><h3>Sign out?</h3><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+    <p class="small">Signing out removes your workouts, templates and settings from this device. They're saved in your account and come back when you sign in again.</p>
+    ${warnings.map((w) => `<p class="small" style="color:var(--warn)">${w}</p>`).join('')}
+    <div class="btn-col">
+      <button class="btn primary" data-act="backup-out">Back up to a file, then sign out</button>
+      <button class="btn danger" data-act="out">Sign out</button>
+      <button class="btn ghost" data-act="close">Cancel</button>
+    </div>`, {
+    onClick: async (act) => {
+      if (act === 'backup-out') {
+        if (!(await exportBackup())) return; // share sheet cancelled: stay signed in
+        await new Promise((r) => setTimeout(r, 1000)); // let a download start
+      } else if (act !== 'out') return;
+      s.close();
+      await signOutAndClear();
+    },
+  });
+}
+
+// Share or download a JSON backup. Resolves false if the share sheet was cancelled.
+async function exportBackup() {
+  const blob = new Blob([exportData()], { type: 'application/json' });
+  const name = `workout-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([blob], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return true; } catch (err) { if (err.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return true;
 }

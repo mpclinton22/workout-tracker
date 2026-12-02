@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
 // Bump VERSION when shipping changes so phones pick up the new files.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `workout-tracker-${VERSION}`;
 const FILES = [
   './',
@@ -44,6 +44,19 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/')) return; // always live
+  // Page loads go to the network first, so a signed-out visit reaches the sign-in page.
+  // The cached app is the fallback when offline.
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); }
+          return res;
+        })
+        .catch(() => caches.match('./', { ignoreSearch: true })),
+    );
+    return;
+  }
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(e.request, { ignoreSearch: true });

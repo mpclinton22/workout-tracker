@@ -17,7 +17,7 @@ export default {
       const user = await authenticate(request, env, url);
       switch (`${request.method} ${url.pathname}`) {
         case 'GET /api/me': return json({ email: user });
-        case 'GET /api/login': return Response.redirect(`${url.origin}/#/settings`, 302);
+        case 'GET /api/login': return Response.redirect(`${url.origin}/`, 302);
         case 'POST /api/sync': return json(await sync(env, user, await request.json()));
         case 'POST /api/generate': return json(await generate(env, user, await request.json()));
         case 'GET /api/shared': return json(await sharedTemplates(env, user));

@@ -71,11 +71,23 @@ export async function initSync() {
   await syncNow();
 }
 
+// Signed out while online: go to the sign-in page instead of showing the app.
+// Guarded so a misconfiguration can't cause a redirect loop.
+function goToSignIn() {
+  if (!navigator.onLine) return;
+  try {
+    const last = +sessionStorage.getItem('wt-signin-redirect') || 0;
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem('wt-signin-redirect', String(Date.now()));
+  } catch { return; }
+  location.href = 'api/login';
+}
+
 async function checkAccount() {
   if (location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname)) { setStatus('off'); return; }
   try {
     const res = await fetch('api/me', { redirect: 'manual', cache: 'no-store' });
-    if (res.type === 'opaqueredirect' || res.status === 401) { setStatus('signedout'); return; }
+    if (res.type === 'opaqueredirect' || res.status === 401) { setStatus('signedout'); goToSignIn(); return; }
     const isJson = (res.headers.get('content-type') || '').includes('json');
     if (!isJson) { setStatus('off'); return; }
     if (!res.ok) {
@@ -209,4 +221,24 @@ function apply(changes) {
     touched.add(key);
   }
   return touched;
+}
+
+// Count of local changes not yet on the server (after trying to sync them).
+export async function flushPending() {
+  if (sync.email) await syncNow();
+  return Object.values(meta.records).filter((m) => !m.s).length;
+}
+
+// Remove this account's data from the device, then end the Cloudflare session.
+export async function signOutAndClear() {
+  clearTimeout(timer);
+  state.sessions = []; state.templates = []; state.customExercises = [];
+  state.settings = { ...DEFAULT_SETTINGS }; state.active = null;
+  meta = { user: null, seq: 0, lastSync: null, records: {} };
+  await save('sessions', 'templates', 'customExercises', 'settings', 'active');
+  meta = { user: null, seq: 0, lastSync: null, records: {} }; // drop what the save just tracked
+  await persistMeta();
+  try { localStorage.removeItem('wt-rest-timer'); } catch { /* ignore */ }
+  // Ends the Cloudflare Access session, then comes back to the app, which asks you to sign in.
+  location.href = `/cdn-cgi/access/logout?returnTo=${encodeURIComponent(`${location.origin}/`)}`;
 }
