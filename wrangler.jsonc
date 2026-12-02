@@ -20,8 +20,8 @@
   ],
   "vars": {
     // From Cloudflare Zero Trust after turning on Access for this Worker.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": "",
+    "ACCESS_TEAM_DOMAIN": "flat-sky-d2e4.cloudflareaccess.com",
+    "ACCESS_AUD": "d6436eea125783b9e1510ef318e5a22623b567b52918b9b4d64fe768cdacac30",
     // AI workout generations allowed per person per day.
     "DAILY_GENERATIONS": "10"
   }
