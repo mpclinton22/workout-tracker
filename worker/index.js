@@ -53,15 +53,21 @@ async function authenticate(request, env, url) {
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) throw new HttpError(500, 'Sign-in is not set up on the server yet.');
   const token = request.headers.get('cf-access-jwt-assertion');
   if (!token) throw new HttpError(401, 'Not signed in.');
+  let email;
   const issuer = `https://${env.ACCESS_TEAM_DOMAIN.replace(/^https?:\/\//, '').replace(/\/$/, '')}`;
   jwks ??= createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer, audience: env.ACCESS_AUD });
     if (!payload.email) throw new Error('no email');
-    return String(payload.email).toLowerCase();
+    email = String(payload.email).toLowerCase();
   } catch {
     throw new HttpError(401, 'Sign-in expired. Sign in again.');
   }
+  // Second lock behind the Access policy: a comma-separated secret.
+  const allowed = String(env.ALLOWED_EMAILS || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+  if (!allowed.length) throw new HttpError(500, 'Allowed users are not set up on the server yet.');
+  if (!allowed.includes(email)) throw new HttpError(403, `${email} isn't allowed to use this app.`);
+  return email;
 }
 
 // ---------- Sync ----------

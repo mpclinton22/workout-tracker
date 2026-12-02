@@ -14,8 +14,7 @@
     {
       "binding": "DB",
       "database_name": "workout-tracker",
-      // Filled in after `npx wrangler d1 create workout-tracker`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "e847858a-9ebb-4a06-a0ac-fb65caf83881",
       "migrations_dir": "migrations"
     }
   ],

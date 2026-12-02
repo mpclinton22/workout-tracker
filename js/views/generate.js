@@ -117,7 +117,8 @@ function planHtml(p) {
 export function render(root) {
   const unavailable = sync.status === 'off'
     ? 'Generating workouts needs the online version of the app (hosted on Cloudflare). This copy has no server.'
-    : sync.status === 'signedout' ? 'Sign in first: open Settings and tap Sign in.' : null;
+    : sync.status === 'signedout' ? 'Sign in first: open Settings and tap Sign in.'
+      : sync.status === 'denied' ? esc(sync.error) : null;
 
   root.innerHTML = `
   <div class="page">

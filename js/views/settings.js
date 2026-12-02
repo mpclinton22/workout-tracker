@@ -22,7 +22,7 @@ function accountHtml() {
       <a class="btn primary wide" href="api/login">Sign in</a>`;
   } else {
     const line = s.status === 'syncing' ? 'Syncing…'
-      : s.status === 'mismatch' || s.status === 'error' ? `<span style="color:var(--warn)">${esc(s.error || 'Sync failed')}</span>`
+      : ['mismatch', 'error', 'denied'].includes(s.status) ? `<span style="color:var(--warn)">${esc(s.error || 'Sync failed')}</span>`
         : s.pending ? `${plural(s.pending, 'change')} waiting to sync`
           : s.lastSync ? `Synced ${ago(s.lastSync)}` : 'Not synced yet';
     body = `<div class="sync-line"><div><div><b>${esc(s.email || '')}</b></div><div class="small muted">${line}</div></div>

@@ -8,7 +8,7 @@ const COLLECTIONS = { sessions: 'session', templates: 'template', customExercise
 const KEY_OF = Object.fromEntries(Object.entries(COLLECTIONS).map(([k, v]) => [v, k]));
 const CHUNK = 50;
 
-// status: 'checking' | 'off' (no server) | 'signedout' | 'mismatch' | 'idle' | 'syncing' | 'error'
+// status: 'checking' | 'off' (no server) | 'signedout' | 'denied' | 'mismatch' | 'idle' | 'syncing' | 'error'
 export const sync = { status: 'checking', email: null, lastSync: null, error: null, pending: 0 };
 
 let meta = { user: null, seq: 0, lastSync: null, records: {} };
@@ -76,7 +76,14 @@ async function checkAccount() {
   try {
     const res = await fetch('api/me', { redirect: 'manual', cache: 'no-store' });
     if (res.type === 'opaqueredirect' || res.status === 401) { setStatus('signedout'); return; }
-    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) { setStatus('off'); return; }
+    const isJson = (res.headers.get('content-type') || '').includes('json');
+    if (!isJson) { setStatus('off'); return; }
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      sync.email = null;
+      setStatus(res.status === 403 ? 'denied' : 'error', body.error || `Server error ${res.status}`);
+      return;
+    }
     const { email } = await res.json();
     sync.email = email;
     if (meta.user && meta.user !== email) await switchUser(email);

@@ -34,7 +34,7 @@ One-time setup:
 3. `npm run db:migrate`.
 4. `npm run deploy`. Note the `*.workers.dev` URL.
 5. In the Cloudflare dashboard, open **Workers & Pages → workout-tracker → Settings → Domains & Routes**. Turn on **Cloudflare Access** for the workers.dev URL. Open the Access application it creates. Under its policy, allow the email addresses that may use the app. Copy the **Application Audience (AUD) tag** and your team domain (`<team>.cloudflareaccess.com`) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`.
-6. `npx wrangler secret put ANTHROPIC_API_KEY` and paste a key from a Claude Console workspace that has a spending limit.
+6. `npx wrangler secret put ALLOWED_EMAILS` and enter the same emails, comma-separated. The Worker checks this list too, so a loosened Access policy still can't let anyone else in. Then `npx wrangler secret put ANTHROPIC_API_KEY` and paste a key from a Claude Console workspace that has a spending limit.
 7. `npm run deploy` again.
 
 The Worker rejects every API request without a valid Access token, so a misconfigured Access policy fails closed.
