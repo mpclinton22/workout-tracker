@@ -4,6 +4,7 @@ import { newSession, startFromTemplate, sessionStats } from '../logic.js';
 import { actionSheet, toast } from '../ui.js';
 import { esc, fmtDate, fmtDuration, plural } from '../util.js';
 import { rerender } from '../app.js';
+import { sync } from '../sync.js';
 
 function lastUsed(t) {
   const s = state.sessions.find((x) => x.templateId === t.id);
@@ -41,7 +42,7 @@ export function render(root) {
     ${state.templates.length ? state.templates.map((t) => `
       <div class="card tpl">
         <div class="tpl-main">
-          <div class="tpl-name">${esc(t.name)}</div>
+          <div class="tpl-name">${esc(t.name)}${t.public ? '<i class="badge">Shared</i>' : ''}</div>
           <div class="muted small">${plural(t.blocks.reduce((n, b) => n + b.entries.length, 0), 'exercise')} · ${lastUsed(t)}</div>
           <div class="tpl-ex small">${esc(t.blocks.map((b) => b.entries.map((e) => getExercise(e.exerciseId).name).join(' + ')).join(' · '))}</div>
         </div>
@@ -51,6 +52,7 @@ export function render(root) {
         </div>
       </div>`).join('') : `
       <div class="card empty">No templates yet. When you finish a workout, tap <b>Save as template</b> to reuse it. Each time you repeat it, the app fills in your last weights and reps.</div>`}
+    ${sync.email ? '<a class="card row-link" href="#/shared"><div><div class="tpl-name">Shared templates</div><div class="muted small">Templates others have shared. Add one and the app estimates your weights.</div></div><span class="chev">›</span></a>' : ''}
 
     ${recent.length ? `
       <h2 class="section-title">Recent <a class="see-all" href="#/history">See all</a></h2>
@@ -74,9 +76,15 @@ export function render(root) {
       case 'tplmenu':
         actionSheet(tpl.name, [
           { act: 'rename', label: 'Rename' },
+          ...(sync.email ? [{ act: 'share', label: tpl.public ? 'Stop sharing' : 'Share with others' }] : []),
           { act: 'delete', label: 'Delete template', danger: true },
         ], async (act) => {
-          if (act === 'rename') {
+          if (act === 'share') {
+            tpl.public = !tpl.public;
+            await save('templates');
+            toast(tpl.public ? 'Shared. Others see the exercises, sets and reps, not your weights.' : 'No longer shared');
+            rerender();
+          } else if (act === 'rename') {
             const name = prompt('Template name', tpl.name);
             if (name?.trim()) { tpl.name = name.trim(); await save('templates'); rerender(); }
           } else if (act === 'delete' && confirm(`Delete the "${tpl.name}" template? Past workouts are kept.`)) {

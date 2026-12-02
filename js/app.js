@@ -8,11 +8,13 @@ import * as hist from './views/history.js';
 import * as library from './views/library.js';
 import * as settings from './views/settings.js';
 import * as generate from './views/generate.js';
+import * as shared from './views/shared.js';
 
 const routes = [
   [/^#?\/?$/, home.render, 'home'],
   [/^#\/workout$/, workout.render, 'home'],
   [/^#\/generate$/, generate.render, 'home'],
+  [/^#\/shared$/, shared.render, 'home'],
   [/^#\/history$/, hist.render, 'history'],
   [/^#\/session\/(.+)$/, hist.renderSession, 'history'],
   [/^#\/exercises$/, library.render, 'exercises'],
@@ -57,6 +59,8 @@ window.addEventListener('hashchange', () => {
   resumeRest();
   // Redraw when synced data arrives, except mid-workout (that screen is local only).
   onSyncChange(() => { if (location.hash !== '#/workout') rerender(); });
+  // Home shows sign-in-only links once the account check finishes.
+  window.addEventListener('syncstatus', () => { if (['', '#/'].includes(location.hash)) rerender(); });
   initSync();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

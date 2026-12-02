@@ -168,3 +168,69 @@ export function sessionStats(s) {
 
 // Estimated one-rep max (Epley).
 export const e1rm = (w, r) => (r <= 1 ? w : w * (1 + r / 30));
+
+// ---------- Starting-weight guesses for exercises you haven't done ----------
+
+// Rough load of each equipment type relative to a barbell for the same movement
+// (dumbbell/kettlebell = weight of one bell).
+const EQUIP_FACTOR = { Barbell: 1, 'Smith Machine': 0.9, 'EZ Bar': 0.9, Machine: 1, Cable: 0.6, Dumbbell: 0.4, Kettlebell: 0.35 };
+
+function bestE1rm(exId) {
+  let best = 0;
+  for (const { entry } of exerciseHistory(exId)) for (const s of workingSets(entry)) best = Math.max(best, e1rm(num(s.weight), num(s.reps)));
+  return best;
+}
+
+/**
+ * Best guess at a starting weight for `reps` reps of an exercise.
+ * Returns { weight, how } where weight is undefined when your own history will be used,
+ * '' when there's nothing to go on, or a number (lb).
+ */
+export function guessWeight(exId, reps) {
+  const ex = getExercise(exId);
+  if (isBodyweight(ex)) return { weight: 0, how: 'Bodyweight' };
+  if (exerciseHistory(exId).length) return { weight: undefined, how: 'From your history' };
+  if (!(ex.equipment in EQUIP_FACTOR)) return { weight: '', how: 'No guess yet' };
+
+  // Closest relatives you've logged: same movement pattern first, then same muscle.
+  const tiers = [
+    { match: (o) => ex.pattern && o.pattern === ex.pattern, scale: 1 },
+    { match: (o) => o.muscle === ex.muscle, scale: 0.8 },
+  ];
+  for (const { match, scale } of tiers) {
+    const options = allExercises()
+      .filter((o) => o.id !== ex.id && o.equipment in EQUIP_FACTOR && match(o))
+      .map((o) => ({ o, best: bestE1rm(o.id), n: exerciseHistory(o.id).length }))
+      .filter((x) => x.best > 0)
+      .sort((a, b) => (b.o.equipment === ex.equipment) - (a.o.equipment === ex.equipment) || b.n - a.n);
+    if (!options.length) continue;
+    const { o, best } = options[0];
+    const max = best * (EQUIP_FACTOR[ex.equipment] / EQUIP_FACTOR[o.equipment]) * scale;
+    // Start a little under your estimated capacity for the target reps.
+    const raw = (max / (1 + Math.max(1, reps) / 30)) * 0.9;
+    const weight = Math.floor(raw / 5) * 5;
+    if (weight > 0) return { weight, how: `Estimated from ${o.name}` };
+  }
+  return { weight: '', how: 'No guess yet' };
+}
+
+// Copy a shared template into your own templates, guessing weights where you have no history.
+export function templateFromShared(shared) {
+  return {
+    id: uid(),
+    name: shared.name,
+    rest: shared.rest ?? state.settings.rest,
+    createdAt: Date.now(),
+    sharedFrom: shared.owner,
+    blocks: shared.blocks.map((b) => ({
+      rest: b.rest ?? null,
+      entries: b.entries.map((e) => ({
+        exerciseId: e.exerciseId,
+        style: e.style || 'straight',
+        sets: e.sets || 3,
+        reps: e.reps || 10,
+        weight: guessWeight(e.exerciseId, e.reps || 10).weight ?? '',
+      })),
+    })),
+  };
+}

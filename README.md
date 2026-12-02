@@ -12,6 +12,7 @@ A personal workout log you install on your phone's home screen (a PWA). It works
 - **Cardio**: a free-form notes field on every workout. You can log a cardio-only session too.
 - **History**: a calendar of active days (lifting, cardio, or both) plus a list view. There's per-exercise history with a top-weight chart, best set, and estimated 1RM.
 - **Generate a workout** (Cloudflare version): describe what you want ("chest and triceps, dumbbell only, 45 minutes, plus 20 minutes of cardio") and Claude plans it from your exercise library. Weights come from your history, with plateau bumps applied. You can start it or save it as a template. Each person gets 10 a day by default.
+- **Shared templates** (Cloudflare version): tap ⋯ on a template and choose *Share with others*. Anyone signed in can add it from *Shared templates*. Only exercises, sets and reps are shared. When you add one, the app estimates your starting weights from your own lifts on similar exercises (same movement, adjusted for equipment), and uses your history for exercises you've already done.
 - **Sync** (Cloudflare version): sign in with your email and your workouts, templates, custom exercises and settings sync between devices. Logging still works offline and syncs when you're back online. The workout in progress stays on the device.
 - **Backup**: export or import JSON from Settings.
 
@@ -25,7 +26,7 @@ Data is stored in the browser's IndexedDB for that installed app. **Export a bac
 
 ## Hosting on Cloudflare (sync + AI generation)
 
-One Cloudflare Worker serves the app and three API routes: `/api/me`, `/api/sync` (D1 database) and `/api/generate` (Claude). Cloudflare Access handles sign-in: only the emails you allow can open the app, and they sign in with a one-time code. Everything fits Cloudflare's free plan. Claude usage bills to your Anthropic account.
+One Cloudflare Worker serves the app and three API routes: `/api/me`, `/api/sync` (D1 database), `/api/shared` (shared templates) and `/api/generate` (Claude). Cloudflare Access handles sign-in: only the emails you allow can open the app, and they sign in with a one-time code. Everything fits Cloudflare's free plan. Claude usage bills to your Anthropic account.
 
 One-time setup:
 
@@ -66,7 +67,7 @@ js/exercises.js       built-in exercise library
 js/logic.js           history, plateau detection, prefill, templates
 js/timer.js           rest timer overlay
 js/ui.js              sheets, toasts, exercise picker, custom exercise form
-js/views/*.js         screens (generate.js = AI workout generator)
+js/views/*.js         screens (generate.js = AI generator, shared.js = shared templates)
 sw.js                 offline cache
 worker/index.js       Cloudflare Worker: auth check, sync, Claude generation
 migrations/           D1 database schema

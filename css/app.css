@@ -367,3 +367,6 @@ textarea:focus { border-color: var(--accent); }
 .gen-row > span:last-child { flex-shrink: 0; }
 .form .chips .chip { text-align: left; }
 .sync-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.import-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.import-row:first-child { border-top: 0; }
+.import-guess { text-align: right; flex-shrink: 0; max-width: 55%; }

@@ -20,6 +20,7 @@ export default {
         case 'GET /api/login': return Response.redirect(`${url.origin}/#/settings`, 302);
         case 'POST /api/sync': return json(await sync(env, user, await request.json()));
         case 'POST /api/generate': return json(await generate(env, user, await request.json()));
+        case 'GET /api/shared': return json(await sharedTemplates(env, user));
         default: return json({ error: 'Not found' }, 404);
       }
     } catch (err) {
@@ -132,6 +133,55 @@ async function sync(env, user, body) {
     seq: more ? pulled[pulled.length - 1].seq : Math.max(seq, ...pulled.map((r) => r.seq)),
     more,
     changes: out.map((r) => ({ kind: r.kind, id: r.id, data: r.data, updatedAt: r.updated_at, deleted: !!r.deleted })),
+  };
+}
+
+// ---------- Shared templates ----------
+// Templates marked public by any signed-in user. Weights are stripped; custom
+// exercises they use are included so the importer can add them.
+
+async function sharedTemplates(env, user) {
+  const { results } = await env.DB.prepare(`
+    SELECT user, id, data, updated_at FROM records
+    WHERE kind = 'template' AND deleted = 0 AND json_extract(data, '$.public') = 1
+    ORDER BY updated_at DESC LIMIT 200`).all();
+
+  const templates = [];
+  const wanted = [];
+  for (const r of results) {
+    let t;
+    try { t = JSON.parse(r.data); } catch { continue; }
+    const blocks = (t.blocks || []).map((b) => ({
+      rest: b.rest ?? null,
+      entries: (b.entries || []).map((e) => ({ exerciseId: e.exerciseId, style: e.style || 'straight', sets: e.sets, reps: e.reps })),
+    }));
+    const custom = [...new Set(blocks.flatMap((b) => b.entries.map((e) => e.exerciseId)).filter((id) => String(id).startsWith('custom-')))];
+    custom.forEach((id) => wanted.push({ user: r.user, id }));
+    templates.push({
+      id: r.id, owner: r.user.split('@')[0], mine: r.user === user, ownerKey: r.user,
+      name: t.name, rest: t.rest, blocks, custom, updatedAt: r.updated_at,
+    });
+  }
+
+  const exercises = new Map();
+  if (wanted.length) {
+    const { results: ex } = await env.DB.prepare(`
+      SELECT r.user, r.id, r.data FROM records r
+      JOIN json_each(?1) j ON r.user = json_extract(j.value, '$.user') AND r.id = json_extract(j.value, '$.id')
+      WHERE r.kind = 'exercise' AND r.deleted = 0`).bind(JSON.stringify(wanted)).all();
+    for (const e of ex) {
+      try {
+        const { name, muscle, equipment, pattern, unit } = JSON.parse(e.data);
+        exercises.set(`${e.user}|${e.id}`, { id: e.id, custom: true, name, muscle, equipment, pattern: pattern ?? null, unit: unit || 'reps' });
+      } catch { /* skip bad record */ }
+    }
+  }
+
+  return {
+    templates: templates.map(({ custom, ownerKey, ...t }) => ({
+      ...t,
+      customExercises: custom.map((id) => exercises.get(`${ownerKey}|${id}`)).filter(Boolean),
+    })),
   };
 }
 
