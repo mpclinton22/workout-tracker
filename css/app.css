@@ -387,3 +387,16 @@ textarea:focus { border-color: var(--accent); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+
+/* Plan locks */
+.gen-row { align-items: center; }
+.gen-row .grow { min-width: 0; }
+.gen-row.locked { background: var(--accent-soft); margin: -4px -8px; padding: 4px 8px; border-radius: 8px; }
+.lock-btn {
+  flex-shrink: 0; width: 32px; height: 32px; margin-left: -4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+}
+.lock-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lock-btn.on { color: var(--accent); }
+.badge.new { color: var(--accent); border-color: var(--accent); }

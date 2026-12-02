@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
 // Bump VERSION when shipping changes so phones pick up the new files.
-const VERSION = 'v11';
+const VERSION = 'v12';
 const CACHE = `workout-tracker-${VERSION}`;
 const FILES = [
   './',

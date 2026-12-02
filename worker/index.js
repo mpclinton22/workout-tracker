@@ -194,6 +194,42 @@ async function sharedTemplates(env, user) {
 
 // ---------- AI workout generation ----------
 
+// Revising an existing plan: keep locked exercises, replace or change the rest.
+function revisionText(body, known) {
+  const prev = body?.previous;
+  if (!prev || !Array.isArray(prev.blocks)) return { text: '', locked: [] };
+  const lockedIds = new Set((Array.isArray(body.locked) ? body.locked : []).filter((id) => known.has(id)));
+  const change = String(body.change ?? '').trim().slice(0, 500);
+  const locked = [];
+  const lines = prev.blocks.slice(0, 30).map((b, bi) => {
+    const entries = (Array.isArray(b?.entries) ? b.entries : []).slice(0, 10).filter((e) => known.has(e?.exerciseId));
+    entries.forEach((e) => {
+      if (lockedIds.has(e.exerciseId)) {
+        locked.push({ block: bi, entry: { exerciseId: e.exerciseId, style: ['straight', 'pyramid', 'drop'].includes(e.style) ? e.style : 'straight', sets: clamp(e.sets, 1, 10, 3), reps: clamp(e.reps, 1, 300, 10) } });
+      }
+    });
+    if (!entries.length) return null;
+    const parts = entries.map((e) => `${e.exerciseId} ${clamp(e.sets, 1, 10, 3)}x${clamp(e.reps, 1, 300, 10)}${lockedIds.has(e.exerciseId) ? ' [LOCKED]' : ''}`);
+    return `Block ${bi + 1}${entries.length > 1 ? ' (superset)' : ''}: ${parts.join(' + ')}${b?.rest ? `, rest ${clamp(b.rest, 0, 600, 0)}s` : ''}`;
+  }).filter(Boolean);
+  const cardio = str(prev.cardio, 300);
+
+  const how = change
+    ? `Make this change: "${str(change, 500)}". Keep everything else as close to the current plan as possible.`
+    : 'Replace every exercise that is not LOCKED with a different, suitable alternative that is not already in the current plan. Keep the overall structure (number of blocks, supersets, sets and reps) unless the time limit requires otherwise.';
+  return {
+    locked,
+    text: `
+
+This is a revision of the plan below.
+${lines.join('\n')}
+Cardio: ${cardio || 'none'}
+
+${how}
+Exercises marked LOCKED must stay in the plan exactly as they are (same id, sets and reps), in the same order relative to each other. Keep the cardio unless the change asks otherwise. The result must still satisfy the original request and its time limit.`,
+  };
+}
+
 const SYSTEM = `You plan strength workouts for a workout-logging app. The user describes what they want in plain English; you return a plan as JSON.
 
 Rules:
@@ -280,6 +316,8 @@ async function generate(env, user, body) {
     ? recent.map((r) => `${str(r.date, 20)}: ${str(r.muscles, 200) || 'cardio only'}`).join('\n')
     : 'No workouts in the last week.';
 
+  const revision = revisionText(body, new Set(catalog.map((e) => e.id)));
+
   const model = MODELS[body?.model] ? body.model : (MODELS[env.CLAUDE_MODEL] ? env.CLAUDE_MODEL : 'claude-opus-5-5');
   const effort = EFFORTS.includes(body?.effort) ? body.effort : (EFFORTS.includes(env.CLAUDE_EFFORT) ? env.CLAUDE_EFFORT : 'medium');
   const started = Date.now();
@@ -294,7 +332,7 @@ async function generate(env, user, body) {
       output_config: { effort, format: { type: 'json_schema', schema: planSchema([...new Set(catalog.map((e) => e.id))]) } },
       messages: [{
         role: 'user',
-        content: `Exercise catalog (id | name | muscle | equipment | measured in | times logged):\n${catalogText}\n\nRecent workouts (date: muscles):\n${recentText}\n\nThe user's default rest is ${defaultRest} seconds.\n\nRequest: ${request}`,
+        content: `Exercise catalog (id | name | muscle | equipment | measured in | times logged):\n${catalogText}\n\nRecent workouts (date: muscles):\n${recentText}\n\nThe user's default rest is ${defaultRest} seconds.\n\nRequest: ${request}${revision.text}`,
       }],
     });
   } catch (err) {
@@ -326,6 +364,12 @@ async function generate(env, user, body) {
       })),
     }))
     .filter((b) => b.entries.length);
+  // Locked exercises must survive a revision; put back any the model dropped.
+  for (const lock of revision.locked) {
+    if (!blocks.some((b) => b.entries.some((e) => e.exerciseId === lock.entry.exerciseId))) {
+      blocks.splice(Math.min(lock.block, blocks.length), 0, { rest: null, entries: [lock.entry] });
+    }
+  }
   if (!blocks.length && !plan.cardio) throw new HttpError(502, 'Claude returned an empty plan. Try again.');
 
   return {

@@ -15,7 +15,14 @@ const EXAMPLES = [
 ];
 
 // Kept while the app is open so a result survives switching tabs.
-const gen = { request: '', loading: false, plan: null, error: null, remaining: null, stats: null };
+const gen = {
+  request: '', loading: false, revising: false, plan: null, error: null, remaining: null, stats: null,
+  locked: new Set(), // exercise ids to keep when revising
+  change: '', // optional change request for a revision
+  fresh: new Set(), // exercise ids that came in with the last revision
+};
+
+const LOCK_ICON = (on) => `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="${on ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.5-2'}"/></svg>`;
 
 function payload() {
   const logged = new Map();
@@ -35,27 +42,39 @@ function payload() {
   };
 }
 
-async function run() {
-  if (!gen.request.trim() || gen.loading) return;
-  gen.loading = true; gen.error = null; gen.plan = null;
+const planIds = (p) => new Set(p.blocks.flatMap((b) => b.entries.map((e) => e.exerciseId)));
+
+// revise = false: a brand-new plan. revise = true: keep locked exercises, change the rest.
+async function run(revise = false) {
+  if (!gen.request.trim() || gen.loading || gen.revising) return;
+  const previous = revise ? gen.plan : null;
+  const reqBody = { ...payload(), ...(revise ? { previous, locked: [...gen.locked], change: gen.change.trim() } : {}) };
+  if (revise) gen.revising = true;
+  else { gen.loading = true; gen.plan = null; gen.locked = new Set(); gen.fresh = new Set(); }
+  gen.error = null;
   rerender();
   try {
     const res = await fetch('api/generate', {
       method: 'POST',
       redirect: 'manual',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload()),
+      body: JSON.stringify(reqBody),
     });
     if (res.type === 'opaqueredirect' || res.status === 401) throw new Error('Your sign-in expired. Open Settings and sign in again.');
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || `Server error ${res.status}`);
     gen.plan = body.plan;
+    const ids = planIds(body.plan);
+    gen.locked = new Set([...gen.locked].filter((id) => ids.has(id)));
+    gen.fresh = previous ? new Set([...ids].filter((id) => !planIds(previous).has(id))) : new Set();
+    if (previous) gen.change = '';
     gen.remaining = body.remaining;
     gen.stats = body.stats || null;
   } catch (err) {
     gen.error = err instanceof TypeError ? 'Couldn\'t reach the server. Check your connection.' : err.message;
   } finally {
     gen.loading = false;
+    gen.revising = false;
     if (location.hash === '#/generate') rerender();
   }
 }
@@ -105,16 +124,26 @@ function planHtml(p) {
         ${b.entries.length > 1 ? '<div class="ss-label">Superset</div>' : ''}
         ${b.entries.map((e) => {
     const ex = getExercise(e.exerciseId);
-    return `<div class="gen-row"><span><b>${esc(ex.name)}</b><span class="muted small"> · ${esc(ex.equipment)}</span></span>
+    const on = gen.locked.has(e.exerciseId);
+    return `<div class="gen-row${on ? ' locked' : ''}">
+            <button class="lock-btn${on ? ' on' : ''}" data-act="lock" data-id="${esc(e.exerciseId)}" aria-pressed="${on}" aria-label="${on ? 'Unlock' : 'Lock'} ${esc(ex.name)}">${LOCK_ICON(on)}</button>
+            <span class="grow"><b>${esc(ex.name)}</b>${gen.fresh.has(e.exerciseId) ? '<i class="badge new">New</i>' : ''}<span class="muted small"> · ${esc(ex.equipment)}</span></span>
             <span class="muted small">${e.sets} × ${e.reps}${ex.unit === 'sec' ? 's' : ''}${e.style !== 'straight' ? ` · ${e.style}` : ''}</span></div>`;
   }).join('')}
         ${b.rest ? `<div class="muted small">Rest ${fmtSec(b.rest)}</div>` : ''}
       </div>`).join('')}
     ${p.cardio ? `<div class="card"><div class="eyebrow">Cardio</div><div>${esc(p.cardio)}</div></div>` : ''}
-    <button class="btn primary big wide" data-act="start">Start this workout</button>
+    <div class="card form">
+      <label>Change this plan
+        <textarea rows="2" data-f="change" maxlength="500" placeholder="Optional, e.g. make it 30 minutes, or swap the flyes for cables">${esc(gen.change)}</textarea>
+      </label>
+      <small>${gen.locked.size ? `${plural(gen.locked.size, 'locked exercise')} will stay.` : 'Tap the lock on any exercise you want to keep.'} ${gen.change.trim() ? 'Claude makes your change and keeps the rest close.' : 'The unlocked ones get swapped for alternatives.'}</small>
+      <button class="btn wide" data-act="revise" ${gen.revising ? 'disabled' : ''}>${gen.revising ? 'Updating plan…' : gen.change.trim() ? 'Update plan' : 'Swap unlocked exercises'}</button>
+    </div>
+    <button class="btn primary big wide" data-act="start" ${gen.revising ? 'disabled' : ''}>Start this workout</button>
     <div class="btn-row">
-      <button class="btn" data-act="template">Save as template</button>
-      <button class="btn" data-act="again">Try again</button>
+      <button class="btn" data-act="template" ${gen.revising ? 'disabled' : ''}>Save as template</button>
+      <button class="btn" data-act="again" ${gen.revising ? 'disabled' : ''}>Start over</button>
     </div>
     ${gen.stats ? `<p class="small muted center">${esc(gen.stats.model)} · ${esc(gen.stats.effort)} thinking · ${fmtCost(gen.stats.costUsd)} · ${gen.stats.seconds}s</p>` : ''}
     ${gen.remaining != null ? `<p class="small muted center">${plural(gen.remaining, 'generation')} left today</p>` : ''}`;
@@ -144,7 +173,17 @@ export function render(root) {
     ${gen.plan ? planHtml(gen.plan) : ''}`}
   </div>`;
 
-  root.oninput = (e) => { if (e.target.dataset.f === 'request') gen.request = e.target.value; };
+  root.oninput = (e) => {
+    if (e.target.dataset.f === 'request') gen.request = e.target.value;
+    if (e.target.dataset.f === 'change') {
+      const had = !!gen.change.trim();
+      gen.change = e.target.value;
+      if (had !== !!gen.change.trim()) { // update button label without losing focus
+        const btn = root.querySelector('[data-act="revise"]');
+        if (btn && !gen.revising) btn.textContent = gen.change.trim() ? 'Update plan' : 'Swap unlocked exercises';
+      }
+    }
+  };
   root.onclick = async (e) => {
     const t = e.target.closest('[data-act]');
     if (!t) return;
@@ -154,6 +193,13 @@ export function render(root) {
         rerender();
         break;
       case 'go': case 'again': run(); break;
+      case 'revise': run(true); break;
+      case 'lock': {
+        const id = t.dataset.id;
+        if (gen.locked.has(id)) gen.locked.delete(id); else gen.locked.add(id);
+        rerender();
+        break;
+      }
       case 'start': startPlan(gen.plan); break;
       case 'template': {
         const name = prompt('Template name', gen.plan.name);
