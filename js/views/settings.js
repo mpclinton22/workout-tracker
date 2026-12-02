@@ -32,6 +32,28 @@ function accountHtml() {
   return `<h2 class="section-title">Account</h2><div class="card">${body}</div>`;
 }
 
+const AI_MODELS = [
+  ['claude-opus-5-5', 'Opus 5.5 · best plans · ~5–10¢'],
+  ['claude-sonnet-5-5', 'Sonnet 5.5 · about half the cost'],
+  ['claude-haiku-5-5', 'Haiku 5.5 · fraction of a cent'],
+];
+const AI_EFFORTS = [['low', 'Low · fastest, cheapest'], ['medium', 'Medium'], ['high', 'High · most careful']];
+
+function aiHtml(st) {
+  if (sync.status === 'off') return '';
+  const opts = (list, cur) => list.map(([v, label]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`).join('');
+  return `<h2 class="section-title">Workout generation</h2>
+    <div class="card form">
+      <label>Claude model
+        <select data-key="aiModel" data-type="text">${opts(AI_MODELS, st.aiModel)}</select>
+      </label>
+      <label>Thinking
+        <select data-key="aiEffort" data-type="text">${opts(AI_EFFORTS, st.aiEffort)}</select>
+        <small>How much Claude reasons before answering. Most of the cost is this thinking. Each generated plan shows what it cost.</small>
+      </label>
+    </div>`;
+}
+
 const RESTS = [30, 45, 60, 75, 90, 105, 120, 150, 180, 240, 300];
 
 export function render(root) {
@@ -52,6 +74,8 @@ export function render(root) {
       ${toggle('wakeLock', 'Keep screen on during workouts')}
     </div>
 
+    ${aiHtml(st)}
+
     ${accountHtml()}
 
     <h2 class="section-title">Your data</h2>
@@ -69,7 +93,7 @@ export function render(root) {
   root.onchange = async (e) => {
     const t = e.target;
     if (t.dataset.key) {
-      st[t.dataset.key] = t.type === 'checkbox' ? t.checked : +t.value;
+      st[t.dataset.key] = t.type === 'checkbox' ? t.checked : t.dataset.type === 'text' ? t.value : +t.value;
       await save('settings');
       toast('Saved');
     } else if (t.dataset.actFile === 'import' && t.files[0]) {

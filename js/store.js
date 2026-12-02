@@ -9,6 +9,8 @@ export const DEFAULT_SETTINGS = {
   wakeLock: true,
   equipFilter: [],
   historyMode: 'calendar',
+  aiModel: 'claude-opus-5-5',
+  aiEffort: 'medium',
 };
 
 export const state = {

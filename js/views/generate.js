@@ -15,7 +15,7 @@ const EXAMPLES = [
 ];
 
 // Kept while the app is open so a result survives switching tabs.
-const gen = { request: '', loading: false, plan: null, error: null, remaining: null };
+const gen = { request: '', loading: false, plan: null, error: null, remaining: null, stats: null };
 
 function payload() {
   const logged = new Map();
@@ -27,6 +27,8 @@ function payload() {
   }));
   return {
     request: gen.request.trim(),
+    model: state.settings.aiModel,
+    effort: state.settings.aiEffort,
     defaultRest: state.settings.rest,
     recent,
     exercises: allExercises().map((e) => ({ id: e.id, name: e.name, muscle: e.muscle, equipment: e.equipment, unit: e.unit, logged: logged.get(e.id) || 0 })),
@@ -49,6 +51,7 @@ async function run() {
     if (!res.ok) throw new Error(body.error || `Server error ${res.status}`);
     gen.plan = body.plan;
     gen.remaining = body.remaining;
+    gen.stats = body.stats || null;
   } catch (err) {
     gen.error = err instanceof TypeError ? 'Couldn\'t reach the server. Check your connection.' : err.message;
   } finally {
@@ -56,6 +59,8 @@ async function run() {
     if (location.hash === '#/generate') rerender();
   }
 }
+
+const fmtCost = (usd) => (usd < 0.01 ? `${(usd * 100).toFixed(2)}¢` : `${(usd * 100).toFixed(1)}¢`);
 
 function toTemplate(plan) {
   return {
@@ -111,6 +116,7 @@ function planHtml(p) {
       <button class="btn" data-act="template">Save as template</button>
       <button class="btn" data-act="again">Try again</button>
     </div>
+    ${gen.stats ? `<p class="small muted center">${esc(gen.stats.model)} · ${esc(gen.stats.effort)} thinking · ${fmtCost(gen.stats.costUsd)} · ${gen.stats.seconds}s</p>` : ''}
     ${gen.remaining != null ? `<p class="small muted center">${plural(gen.remaining, 'generation')} left today</p>` : ''}`;
 }
 

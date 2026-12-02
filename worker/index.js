@@ -3,7 +3,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
-const MODEL = 'claude-opus-5-5';
+// Models the app may choose for generation, with per-million-token prices (USD)
+// used to report each generation's cost. Haiku has no server-side refusal fallback.
+const MODELS = {
+  'claude-opus-5-5': { label: 'Opus 5.5', input: 4, output: 20, fallback: true },
+  'claude-sonnet-5-5': { label: 'Sonnet 5.5', input: 2, output: 10, fallback: true },
+  'claude-haiku-5-5': { label: 'Haiku 5.5', input: 0.1, output: 0.5, fallback: false },
+};
+const EFFORTS = ['low', 'medium', 'high'];
 const KINDS = new Set(['session', 'template', 'exercise', 'settings']);
 const MAX_CHANGES = 100;
 const MAX_RECORD_BYTES = 200_000;
@@ -273,16 +280,18 @@ async function generate(env, user, body) {
     ? recent.map((r) => `${str(r.date, 20)}: ${str(r.muscles, 200) || 'cardio only'}`).join('\n')
     : 'No workouts in the last week.';
 
+  const model = MODELS[body?.model] ? body.model : (MODELS[env.CLAUDE_MODEL] ? env.CLAUDE_MODEL : 'claude-opus-5-5');
+  const effort = EFFORTS.includes(body?.effort) ? body.effort : (EFFORTS.includes(env.CLAUDE_EFFORT) ? env.CLAUDE_EFFORT : 'medium');
+  const started = Date.now();
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   let response;
   try {
     response = await client.beta.messages.create({
-      model: MODEL,
+      model,
       max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...(MODELS[model].fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
       system: SYSTEM,
-      output_config: { format: { type: 'json_schema', schema: planSchema([...new Set(catalog.map((e) => e.id))]) } },
+      output_config: { effort, format: { type: 'json_schema', schema: planSchema([...new Set(catalog.map((e) => e.id))]) } },
       messages: [{
         role: 'user',
         content: `Exercise catalog (id | name | muscle | equipment | measured in | times logged):\n${catalogText}\n\nRecent workouts (date: muscles):\n${recentText}\n\nThe user's default rest is ${defaultRest} seconds.\n\nRequest: ${request}`,
@@ -329,5 +338,15 @@ async function generate(env, user, body) {
       notes: String(plan.notes ?? '').slice(0, 1000),
     },
     remaining: Math.max(0, limit - count),
+    stats: {
+      model: MODELS[model].label,
+      servedBy: response.model,
+      effort,
+      seconds: Math.round((Date.now() - started) / 1000),
+      inputTokens: response.usage.input_tokens,
+      outputTokens: response.usage.output_tokens,
+      // Priced at the requested model's rates; a rare refusal fallback may bill differently.
+      costUsd: (response.usage.input_tokens * MODELS[model].input + response.usage.output_tokens * MODELS[model].output) / 1e6,
+    },
   };
 }
