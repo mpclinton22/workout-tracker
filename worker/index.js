@@ -194,6 +194,18 @@ async function sharedTemplates(env, user) {
 
 // ---------- AI workout generation ----------
 
+// Our own time estimate, so the number shown is consistent: 5 min warm-up, then per
+// block (rounds x (45 s per exercise + rest)), plus cardio minutes found in its text.
+function estimateMinutes(blocks, workoutRest, cardio) {
+  let sec = 5 * 60;
+  for (const b of blocks) {
+    const rounds = Math.max(...b.entries.map((e) => e.sets));
+    sec += rounds * (45 * b.entries.length + (b.rest ?? workoutRest));
+  }
+  const cardioMin = [...String(cardio || '').matchAll(/(\d+)\s*(?:-|to)?\s*(?:\d+\s*)?min/gi)].reduce((t, m) => t + Number(m[1]), 0);
+  return Math.round(sec / 60 + Math.min(cardioMin, 180));
+}
+
 // Revising an existing plan: keep locked exercises, replace or change the rest.
 function revisionText(body, known) {
   const prev = body?.previous;
@@ -241,6 +253,7 @@ Rules:
 - Order compound movements before isolation work. Use 3-4 sets per exercise. Use 6-10 reps for heavy compounds and 10-15 for isolation work. For exercises measured in seconds, "reps" is the hold time in seconds.
 - Use supersets (several entries in one block) to save time when the time limit is tight, pairing non-competing muscles (for example biceps with triceps). Single exercises are a block with one entry.
 - "rest" on the workout is the default rest in seconds between sets (typically 60-120). A block's "rest" overrides it; use 0 to keep the default.
+- Never shorten rest to make a plan fit the time limit: keep at least 60 seconds (90-180 for heavy compound lifts) unless the user explicitly asks for short rest, a circuit or HIIT. To save time, use fewer sets, fewer exercises, or supersets instead. If what the user asked for can't fit with realistic rest, keep the rest realistic and say in "notes" that it runs a few minutes over, or which piece you left out.
 - Use style "straight" unless the user asks for pyramid or drop sets.
 - "cardio" is a short plan for any cardio the user asked for (type, duration, intensity), or an empty string.
 - "name" is a short workout title such as "Chest & Triceps (Dumbbell)".
@@ -352,10 +365,14 @@ async function generate(env, user, body) {
   let plan;
   try { plan = JSON.parse(text); } catch { throw new HttpError(502, 'Claude returned an unreadable plan. Try again.'); }
 
+  // Short rest only when the user asked for it (circuit, HIIT, "short rest"...).
+  const askedShortRest = /\b(short(er)?|less|minimal|little|quick|brief)\s+rest\b|\b\d+\s*(s|sec|secs|seconds)\s+(of\s+)?rest\b|\brest\s+(of\s+|for\s+)?\d+\s*(s|sec|secs|seconds)\b|\b(circuit|hiit|metcon|emom|amrap|tabata)\b/i.test(`${request} ${body?.change ?? ''}`);
+  const minRest = askedShortRest ? 15 : 60;
+  const workoutRest = Math.max(minRest, clamp(plan.rest, 15, 600, defaultRest));
   const known = new Set(catalog.map((e) => e.id));
   const blocks = (plan.blocks || [])
     .map((b) => ({
-      rest: clamp(b.rest, 0, 600, 0) || null,
+      rest: clamp(b.rest, 0, 600, 0) ? Math.max(minRest, clamp(b.rest, 0, 600, 0)) : null,
       entries: (b.entries || []).filter((e) => known.has(e.exerciseId)).map((e) => ({
         exerciseId: e.exerciseId,
         style: ['straight', 'pyramid', 'drop'].includes(e.style) ? e.style : 'straight',
@@ -375,8 +392,8 @@ async function generate(env, user, body) {
   return {
     plan: {
       name: str(plan.name, 80) || 'Generated workout',
-      rest: clamp(plan.rest, 15, 600, defaultRest),
-      estimatedMinutes: clamp(plan.estimatedMinutes, 0, 600, 0),
+      rest: workoutRest,
+      estimatedMinutes: estimateMinutes(blocks, workoutRest, plan.cardio),
       blocks,
       cardio: String(plan.cardio ?? '').slice(0, 500),
       notes: String(plan.notes ?? '').slice(0, 1000),
