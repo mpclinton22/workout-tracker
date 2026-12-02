@@ -1,0 +1,22 @@
+{
+  "name": "workout-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply workout-tracker --local",
+    "db:migrate": "wrangler d1 migrations apply workout-tracker --remote"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "jose": "^6.2.19"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261129.1": true
+  }
+}

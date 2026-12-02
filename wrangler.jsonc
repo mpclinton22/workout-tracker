@@ -1,0 +1,29 @@
+{
+  // Cloudflare Worker: serves the app's static files and the /api routes.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "workout-tracker",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "workout-tracker",
+      // Filled in after `npx wrangler d1 create workout-tracker`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // From Cloudflare Zero Trust after turning on Access for this Worker.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": "",
+    // AI workout generations allowed per person per day.
+    "DAILY_GENERATIONS": "10"
+  }
+}

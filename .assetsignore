@@ -1,0 +1,9 @@
+# Files the Worker must not serve as static assets.
+.*
+node_modules
+worker
+migrations
+package.json
+package-lock.json
+wrangler.jsonc
+README.md

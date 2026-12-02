@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
 // Bump VERSION when shipping changes so phones pick up the new files.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `workout-tracker-${VERSION}`;
 const FILES = [
   './',
@@ -9,6 +9,7 @@ const FILES = [
   'css/app.css',
   'js/app.js',
   'js/store.js',
+  'js/sync.js',
   'js/exercises.js',
   'js/logic.js',
   'js/timer.js',
@@ -19,6 +20,7 @@ const FILES = [
   'js/views/history.js',
   'js/views/library.js',
   'js/views/settings.js',
+  'js/views/generate.js',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -38,7 +40,9 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/')) return; // always live
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const cached = await cache.match(e.request, { ignoreSearch: true });

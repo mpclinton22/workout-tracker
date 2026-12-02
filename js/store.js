@@ -1,7 +1,8 @@
-// All app data lives in IndexedDB on this device and is mirrored in memory.
+// App data lives in IndexedDB on this device, mirrored in memory.
+// When signed in, sync.js also copies it to the server.
 import { BUILTIN } from './exercises.js';
 
-const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
   rest: 90,
   sound: true,
   vibrate: true,
@@ -51,9 +52,18 @@ export async function load() {
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
 }
 
-export function save(...keys) {
-  return Promise.all(keys.map((k) => tx('readwrite', (st) => st.put(state[k] ?? null, k))));
+// Listeners told which keys were just saved (used by sync).
+const saveListeners = [];
+export function onSave(fn) { saveListeners.push(fn); }
+
+export async function save(...keys) {
+  await Promise.all(keys.map((k) => tx('readwrite', (st) => st.put(state[k] ?? null, k))));
+  for (const fn of saveListeners) fn(keys);
 }
+
+// Extra key/value storage (sync bookkeeping).
+export const getKV = (k) => tx('readonly', (st) => st.get(k));
+export const putKV = (k, v) => tx('readwrite', (st) => st.put(v, k));
 
 const timers = {};
 export function saveSoon(key) {

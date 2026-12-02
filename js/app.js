@@ -1,15 +1,18 @@
 // Entry point: hash router + tab bar.
 import { load, state } from './store.js';
 import { resumeRest } from './timer.js';
+import { initSync, onSyncChange } from './sync.js';
 import * as home from './views/home.js';
 import * as workout from './views/workout.js';
 import * as hist from './views/history.js';
 import * as library from './views/library.js';
 import * as settings from './views/settings.js';
+import * as generate from './views/generate.js';
 
 const routes = [
   [/^#?\/?$/, home.render, 'home'],
   [/^#\/workout$/, workout.render, 'home'],
+  [/^#\/generate$/, generate.render, 'home'],
   [/^#\/history$/, hist.render, 'history'],
   [/^#\/session\/(.+)$/, hist.renderSession, 'history'],
   [/^#\/exercises$/, library.render, 'exercises'],
@@ -52,6 +55,9 @@ window.addEventListener('hashchange', () => {
   await load();
   draw();
   resumeRest();
+  // Redraw when synced data arrives, except mid-workout (that screen is local only).
+  onSyncChange(() => { if (location.hash !== '#/workout') rerender(); });
+  initSync();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

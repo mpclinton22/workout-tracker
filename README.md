@@ -1,6 +1,6 @@
 # Workout Tracker
 
-A personal workout log you install on your phone's home screen (a PWA). No accounts, no server. Data stays on the device and works offline.
+A personal workout log you install on your phone's home screen (a PWA). It works offline, with data stored on the device. When it's hosted on Cloudflare, you can also sign in to sync workouts across devices and generate workouts with Claude.
 
 ## Features
 
@@ -11,6 +11,8 @@ A personal workout log you install on your phone's home screen (a PWA). No accou
 - **Plateau suggestions**: if you've used the same top weight for 3 sessions in a row and hit your rep goal every time, the next workout bumps the weight automatically (+5 lb upper body, +10 lb lower body, or +2 reps for bodyweight moves), marked with ↑. You can tap *Undo*. If you're stuck at a weight without gaining reps, it suggests similar exercises to swap in.
 - **Cardio**: a free-form notes field on every workout. You can log a cardio-only session too.
 - **History**: a calendar of active days (lifting, cardio, or both) plus a list view. There's per-exercise history with a top-weight chart, best set, and estimated 1RM.
+- **Generate a workout** (Cloudflare version): describe what you want ("chest and triceps, dumbbell only, 45 minutes, plus 20 minutes of cardio") and Claude plans it from your exercise library. Weights come from your history, with plateau bumps applied. You can start it or save it as a template. Each person gets 10 a day by default.
+- **Sync** (Cloudflare version): sign in with your email and your workouts, templates, custom exercises and settings sync between devices. Logging still works offline and syncs when you're back online. The workout in progress stays on the device.
 - **Backup**: export or import JSON from Settings.
 
 ## Install on your phone
@@ -21,15 +23,36 @@ A personal workout log you install on your phone's home screen (a PWA). No accou
 
 Data is stored in the browser's IndexedDB for that installed app. **Export a backup now and then.** Deleting the app or clearing site data erases it.
 
+## Hosting on Cloudflare (sync + AI generation)
+
+One Cloudflare Worker serves the app and three API routes: `/api/me`, `/api/sync` (D1 database) and `/api/generate` (Claude). Cloudflare Access handles sign-in: only the emails you allow can open the app, and they sign in with a one-time code. Everything fits Cloudflare's free plan. Claude usage bills to your Anthropic account.
+
+One-time setup:
+
+1. `npm install`, then `npx wrangler login`.
+2. `npx wrangler d1 create workout-tracker`. Copy the `database_id` it prints into `wrangler.jsonc`.
+3. `npm run db:migrate`.
+4. `npm run deploy`. Note the `*.workers.dev` URL.
+5. In the Cloudflare dashboard, open **Workers & Pages → workout-tracker → Settings → Domains & Routes**. Turn on **Cloudflare Access** for the workers.dev URL. Open the Access application it creates. Under its policy, allow the email addresses that may use the app. Copy the **Application Audience (AUD) tag** and your team domain (`<team>.cloudflareaccess.com`) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`.
+6. `npx wrangler secret put ANTHROPIC_API_KEY` and paste a key from a Claude Console workspace that has a spending limit.
+7. `npm run deploy` again.
+
+The Worker rejects every API request without a valid Access token, so a misconfigured Access policy fails closed.
+
 ## Development
 
-No build step and no dependencies: plain HTML, CSS, and ES modules.
+The app itself has no build step: plain HTML, CSS, and ES modules. `python3 -m http.server 8000` serves it without sync or AI generation.
+
+To run the full version locally:
 
 ```bash
-python3 -m http.server 8000
+cp .dev.vars.example .dev.vars   # set DEV_USER (stands in for sign-in on localhost) and ANTHROPIC_API_KEY
+npm install
+npm run db:migrate:local
+npm run dev
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8787.
 
 When you ship changes, bump `VERSION` in `sw.js` so installed copies pick up the new files.
 
@@ -38,10 +61,14 @@ index.html            app shell + tab bar
 css/app.css           styles (dark/light)
 js/app.js             router
 js/store.js           IndexedDB persistence, export/import
+js/sync.js            sync with the server (newest edit wins)
 js/exercises.js       built-in exercise library
 js/logic.js           history, plateau detection, prefill, templates
 js/timer.js           rest timer overlay
 js/ui.js              sheets, toasts, exercise picker, custom exercise form
-js/views/*.js         screens
+js/views/*.js         screens (generate.js = AI workout generator)
 sw.js                 offline cache
+worker/index.js       Cloudflare Worker: auth check, sync, Claude generation
+migrations/           D1 database schema
+wrangler.jsonc        Cloudflare config
 ```

@@ -358,3 +358,12 @@ textarea:focus { border-color: var(--accent); }
 .tabbar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar a.on { color: var(--accent); }
 .tabbar .live { position: absolute; top: 9px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* Generate */
+.gen-link { margin-top: 10px; text-decoration: none; }
+.gen-block { display: flex; flex-direction: column; gap: 8px; }
+.gen-block.superset { border-left: 3px solid var(--accent); }
+.gen-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.gen-row > span:last-child { flex-shrink: 0; }
+.form .chips .chip { text-align: left; }
+.sync-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }

@@ -35,6 +35,7 @@ export function render(root) {
         <span class="resume-go">Resume ›</span>
       </button>` : `
       <button class="btn primary big wide" data-act="empty">Start empty workout</button>`}
+    <a class="btn wide gen-link" href="#/generate">✦ Generate a workout</a>
 
     <h2 class="section-title">Templates</h2>
     ${state.templates.length ? state.templates.map((t) => `

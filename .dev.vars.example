@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
+# Local sign-in stand-in: only honored when the app runs on localhost.
+DEV_USER=you@example.com
+ANTHROPIC_API_KEY=
