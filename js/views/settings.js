@@ -1,6 +1,6 @@
 // Settings, backup / restore.
 import { state, save, exportData, importData } from '../store.js';
-import { toast, sheet } from '../ui.js';
+import { toast, sheet, busy } from '../ui.js';
 import { fmtSec, esc, plural } from '../util.js';
 import { rerender } from '../app.js';
 import { sync, syncNow, flushPending, signOutAndClear } from '../sync.js';
@@ -107,8 +107,10 @@ export function render(root) {
 // Sign out right away when everything is safely on the server; ask only when
 // signing out would lose something (unsynced changes or a workout in progress).
 async function confirmSignOut() {
+  const hide = busy('Signing out…'); // stays up until the page navigates away
   const pending = await flushPending();
   if (!pending && !state.active) { await signOutAndClear(); return; }
+  hide();
 
   const warnings = [
     pending ? `<b>${plural(pending, 'change')} ${pending === 1 ? 'hasn\'t' : 'haven\'t'} synced yet</b>, probably because you're offline. Signing out now loses ${pending === 1 ? 'it' : 'them'}.` : '',
@@ -130,6 +132,7 @@ async function confirmSignOut() {
         confirmSignOut(); // signs out directly if the sync now succeeds
       } else if (act === 'out') {
         s.close();
+        busy('Signing out…');
         await signOutAndClear();
       }
     },

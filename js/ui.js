@@ -162,3 +162,15 @@ export function openCustomForm(existing, onSaved) {
 }
 
 export const exName = (id) => getExercise(id).name;
+
+/** Full-screen "working on it" overlay. Returns a function that removes it. */
+export function busy(message) {
+  const el = document.createElement('div');
+  el.className = 'busy';
+  el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
+  el.innerHTML = `<div class="spinner" aria-hidden="true"></div><div class="busy-text">${esc(message)}</div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  return () => el.remove();
+}
