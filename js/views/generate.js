@@ -2,7 +2,7 @@
 import { state, save, allExercises, getExercise } from '../store.js';
 import { startFromTemplate } from '../logic.js';
 import { sync } from '../sync.js';
-import { toast } from '../ui.js';
+import { toast, sheet, openPicker } from '../ui.js';
 import { esc, uid, fmtSec, plural } from '../util.js';
 import { okToReplaceActive, begin } from './home.js';
 import { rerender } from '../app.js';
@@ -111,6 +111,91 @@ function startPlan(plan) {
   begin(s);
 }
 
+// Same estimate as the server: 5 min warm-up, rounds x (45 s per exercise + rest), plus cardio minutes.
+function estimateMinutes(p) {
+  let sec = 5 * 60;
+  for (const b of p.blocks) sec += Math.max(...b.entries.map((e) => e.sets)) * (45 * b.entries.length + (b.rest ?? p.rest));
+  const cardio = [...String(p.cardio || '').matchAll(/(\d+)\s*(?:-|to)?\s*(?:\d+\s*)?min/gi)].reduce((t, m) => t + Number(m[1]), 0);
+  return Math.round(sec / 60 + Math.min(cardio, 180));
+}
+
+// Manual edits to the plan: no Claude call.
+function edited() {
+  const p = gen.plan;
+  p.blocks = p.blocks.filter((b) => b.entries.length);
+  const ids = planIds(p);
+  gen.locked = new Set([...gen.locked].filter((id) => ids.has(id)));
+  p.estimatedMinutes = estimateMinutes(p);
+  rerender();
+}
+
+function editEntry(bi, ei) {
+  const entry = gen.plan.blocks[bi].entries[ei];
+  const ex = getExercise(entry.exerciseId);
+  const unit = ex.unit === 'sec' ? 'Seconds' : 'Reps';
+  const stepper = (key, label, min, max, step) => `
+    <div class="stepper-row"><span>${label}</span>
+      <div class="stepper">
+        <button class="icon-btn" data-act="dec" data-k="${key}" data-step="${step}" aria-label="Fewer ${label.toLowerCase()}">−</button>
+        <input type="number" inputmode="numeric" data-k="${key}" min="${min}" max="${max}" value="${entry[key]}" aria-label="${label}">
+        <button class="icon-btn" data-act="inc" data-k="${key}" data-step="${step}" aria-label="More ${label.toLowerCase()}">+</button>
+      </div></div>`;
+  const s = sheet(`
+    <div class="sheet-head"><h3>${esc(ex.name)}</h3><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+    ${stepper('sets', 'Sets', 1, 10, 1)}
+    ${stepper('reps', unit, 1, 300, ex.unit === 'sec' ? 5 : 1)}
+    <div class="btn-col">
+      <button class="btn primary" data-act="done">Done</button>
+      <button class="btn" data-act="swap">Swap for another exercise</button>
+      <button class="btn danger" data-act="remove">Remove from plan</button>
+    </div>`, {
+    onClick: (act, t) => {
+      const input = (k) => s.el.querySelector(`input[data-k="${k}"]`);
+      if (act === 'inc' || act === 'dec') {
+        const el = input(t.dataset.k);
+        const next = Number(el.value || 0) + (act === 'inc' ? 1 : -1) * Number(t.dataset.step);
+        el.value = Math.min(Number(el.max), Math.max(Number(el.min), next));
+      } else if (act === 'done') {
+        for (const k of ['sets', 'reps']) {
+          const el = input(k);
+          const v = Math.round(Number(el.value));
+          if (v >= Number(el.min) && v <= Number(el.max)) entry[k] = v;
+        }
+        s.close();
+        edited();
+      } else if (act === 'remove') {
+        gen.plan.blocks[bi].entries.splice(ei, 1);
+        s.close();
+        edited();
+      } else if (act === 'swap') {
+        s.close();
+        openPicker({
+          multi: false,
+          title: `Swap ${ex.name}`,
+          onDone: ([id]) => {
+            if (!id) return;
+            entry.exerciseId = id;
+            gen.fresh.delete(id);
+            edited();
+          },
+        });
+      }
+    },
+  });
+}
+
+function addExercises() {
+  openPicker({
+    onDone: (ids, asSuperset) => {
+      if (!ids.length) return;
+      const entry = (id) => ({ exerciseId: id, style: 'straight', sets: 3, reps: getExercise(id).unit === 'sec' ? 30 : 10 });
+      if (asSuperset && ids.length > 1) gen.plan.blocks.push({ rest: null, entries: ids.map(entry) });
+      else ids.forEach((id) => gen.plan.blocks.push({ rest: null, entries: [entry(id)] }));
+      edited();
+    },
+  });
+}
+
 function planHtml(p) {
   return `
     <div class="card">
@@ -119,19 +204,23 @@ function planHtml(p) {
       ${p.notes ? `<p class="small muted">${esc(p.notes)}</p>` : ''}
       <p class="small muted">Default rest ${fmtSec(p.rest)}</p>
     </div>
-    ${p.blocks.map((b) => `
+    ${p.blocks.map((b, bi) => `
       <div class="card gen-block${b.entries.length > 1 ? ' superset' : ''}">
         ${b.entries.length > 1 ? '<div class="ss-label">Superset</div>' : ''}
-        ${b.entries.map((e) => {
+        ${b.entries.map((e, ei) => {
     const ex = getExercise(e.exerciseId);
     const on = gen.locked.has(e.exerciseId);
     return `<div class="gen-row${on ? ' locked' : ''}">
             <button class="lock-btn${on ? ' on' : ''}" data-act="lock" data-id="${esc(e.exerciseId)}" aria-pressed="${on}" aria-label="${on ? 'Unlock' : 'Lock'} ${esc(ex.name)}">${LOCK_ICON(on)}</button>
-            <span class="grow"><b>${esc(ex.name)}</b>${gen.fresh.has(e.exerciseId) ? '<i class="badge new">New</i>' : ''}<span class="muted small"> · ${esc(ex.equipment)}</span></span>
-            <span class="muted small">${e.sets} × ${e.reps}${ex.unit === 'sec' ? 's' : ''}${e.style !== 'straight' ? ` · ${e.style}` : ''}</span></div>`;
+            <button class="gen-edit" data-act="edit" data-b="${bi}" data-e="${ei}" aria-label="Edit ${esc(ex.name)}">
+              <span class="grow"><b>${esc(ex.name)}</b>${gen.fresh.has(e.exerciseId) ? '<i class="badge new">New</i>' : ''}<span class="muted small"> · ${esc(ex.equipment)}</span></span>
+              <span class="sets-pill">${e.sets} × ${e.reps}${ex.unit === 'sec' ? 's' : ''}${e.style !== 'straight' ? ` · ${e.style}` : ''}</span>
+            </button></div>`;
   }).join('')}
         ${b.rest ? `<div class="muted small">Rest ${fmtSec(b.rest)}</div>` : ''}
       </div>`).join('')}
+    <button class="btn ghost wide" data-act="add" ${gen.revising ? 'disabled' : ''}>+ Add exercise</button>
+    <p class="small muted center">Tap an exercise to change sets and reps, swap it, or remove it.</p>
     ${p.cardio ? `<div class="card"><div class="eyebrow">Cardio</div><div>${esc(p.cardio)}</div></div>` : ''}
     <div class="card form">
       <label>Change this plan
@@ -194,6 +283,8 @@ export function render(root) {
         break;
       case 'go': case 'again': run(); break;
       case 'revise': run(true); break;
+      case 'edit': if (!gen.revising) editEntry(+t.dataset.b, +t.dataset.e); break;
+      case 'add': addExercises(); break;
       case 'lock': {
         const id = t.dataset.id;
         if (gen.locked.has(id)) gen.locked.delete(id); else gen.locked.add(id);

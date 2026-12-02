@@ -400,3 +400,20 @@ textarea:focus { border-color: var(--accent); }
 .lock-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lock-btn.on { color: var(--accent); }
 .badge.new { color: var(--accent); border-color: var(--accent); }
+
+/* Manual plan edits */
+.gen-edit {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  background: none; border: 0; padding: 6px 0; text-align: left; color: inherit;
+}
+.sets-pill {
+  flex-shrink: 0; font-size: 14px; font-weight: 600; padding: 4px 10px;
+  border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.stepper-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; font-weight: 600; }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper input {
+  width: 64px; height: 44px; text-align: center; font-size: 18px; font-weight: 700;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2);
+}
+.stepper .icon-btn { width: 44px; height: 44px; font-size: 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
