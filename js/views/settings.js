@@ -63,7 +63,7 @@ export function render(root) {
         <label class="btn">Import backup<input type="file" accept="application/json,.json" data-act-file="import" hidden></label>
       </div>
     </div>
-    <p class="small muted center">Workout Tracker · weights in lb</p>
+    <p class="small muted center">Workout Tracker · weights in lb<span data-version></span></p>
   </div>`;
 
   root.onchange = async (e) => {
@@ -91,6 +91,13 @@ export function render(root) {
     if (t?.dataset.act === 'export') exportBackup();
   };
   root.oninput = null;
+
+  // Offline cache name carries the app version (see sw.js).
+  window.caches?.keys().then((keys) => {
+    const v = keys.map((k) => k.match(/^workout-tracker-(v\d+)$/)?.[1]).filter(Boolean).pop();
+    const el = root.querySelector('[data-version]');
+    if (v && el) el.textContent = ` · ${v}`;
+  }).catch(() => {});
 
   const onStatus = () => rerender();
   window.addEventListener('syncstatus', onStatus);
