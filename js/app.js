@@ -63,6 +63,14 @@ window.addEventListener('hashchange', () => {
   window.addEventListener('syncstatus', () => { if (['', '#/'].includes(location.hash)) rerender(); });
   initSync();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    // When a new version takes over, reload once so its code runs now, not next launch.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded || state.active) return; // don't interrupt a workout
+      reloaded = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch(() => {});
   }
 })();
