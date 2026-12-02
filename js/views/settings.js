@@ -104,28 +104,34 @@ export function render(root) {
   return () => window.removeEventListener('syncstatus', onStatus);
 }
 
+// Sign out right away when everything is safely on the server; ask only when
+// signing out would lose something (unsynced changes or a workout in progress).
 async function confirmSignOut() {
   const pending = await flushPending();
+  if (!pending && !state.active) { await signOutAndClear(); return; }
+
   const warnings = [
-    pending ? `<b>${plural(pending, 'change')} haven't synced yet</b>, probably because you're offline. Signing out now loses them unless you back up first.` : '',
-    state.active ? '<b>Your workout in progress will be discarded.</b> Finish it first if you want to keep it.' : '',
+    pending ? `<b>${plural(pending, 'change')} ${pending === 1 ? 'hasn\'t' : 'haven\'t'} synced yet</b>, probably because you're offline. Signing out now loses ${pending === 1 ? 'it' : 'them'}.` : '',
+    state.active ? '<b>You have a workout in progress.</b> Signing out discards it. Finish it first to keep it.' : '',
   ].filter(Boolean);
   const s = sheet(`
-    <div class="sheet-head"><h3>Sign out?</h3><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
-    <p class="small">Signing out removes your workouts, templates and settings from this device. They're saved in your account and come back when you sign in again.</p>
+    <div class="sheet-head"><h3>Sign out anyway?</h3><button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
     ${warnings.map((w) => `<p class="small" style="color:var(--warn)">${w}</p>`).join('')}
     <div class="btn-col">
-      <button class="btn primary" data-act="backup-out">Back up to a file, then sign out</button>
-      <button class="btn danger" data-act="out">Sign out</button>
+      ${pending ? '<button class="btn primary" data-act="retry">Try syncing again</button>' : ''}
+      <button class="btn danger" data-act="out">Sign out anyway</button>
       <button class="btn ghost" data-act="close">Cancel</button>
     </div>`, {
-    onClick: async (act) => {
-      if (act === 'backup-out') {
-        if (!(await exportBackup())) return; // share sheet cancelled: stay signed in
-        await new Promise((r) => setTimeout(r, 1000)); // let a download start
-      } else if (act !== 'out') return;
-      s.close();
-      await signOutAndClear();
+    onClick: async (act, btn) => {
+      if (act === 'retry') {
+        btn.disabled = true;
+        btn.textContent = 'Syncing…';
+        s.close();
+        confirmSignOut(); // signs out directly if the sync now succeeds
+      } else if (act === 'out') {
+        s.close();
+        await signOutAndClear();
+      }
     },
   });
 }
